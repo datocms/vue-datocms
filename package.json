@@ -47,7 +47,7 @@
   },
   "dependencies": {
     "@datocms/content-link": "^0.3.19",
-    "datocms-listen": "^1.1.0",
+    "datocms-listen": "https://pkg.pr.new/datocms-listen@eb361af",
     "datocms-structured-text-generic-html-renderer": "^6.0.0",
     "datocms-structured-text-utils": "^6.0.1",
     "hls.js": "^1.5.17",
