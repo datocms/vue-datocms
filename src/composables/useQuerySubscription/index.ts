@@ -4,13 +4,15 @@ import {
   subscribeToQuery,
   ChannelErrorData,
   ConnectionStatus,
+  DistributiveOmit,
   Options,
 } from 'datocms-listen';
 
-export type SubscribeToQueryOptions<QueryResult, QueryVariables> = Omit<
-  Options<QueryResult, QueryVariables>,
-  'onStatusChange' | 'onUpdate' | 'onChannelError'
->;
+export type SubscribeToQueryOptions<QueryResult, QueryVariables> =
+  DistributiveOmit<
+    Options<QueryResult, QueryVariables>,
+    'onStatusChange' | 'onUpdate' | 'onChannelError'
+  >;
 
 export type EnabledQueryListenerOptions<QueryResult, QueryVariables> = {
   /** Whether the subscription has to be performed or not */
@@ -66,6 +68,7 @@ export const useQuerySubscription = <
   initialData,
   query,
   token,
+  projectId,
   ...other
 }: QueryListenerOptions<QueryResult, QueryVariables>) => {
   const error = ref<ChannelErrorData | null>(null);
@@ -77,11 +80,20 @@ export const useQuerySubscription = <
   const subscribeToQueryOptions = other;
 
   watchEffect(async (onCleanup) => {
-    if (query && token && unref(enabled)) {
-      const unsubscribe = await subscribeToQuery({
+    // A subscription needs a token, the ID of a public project, or the two.
+    if (query && (token || projectId) && unref(enabled)) {
+      // The condition above makes sure that the token or the project ID has
+      // a value. The compiler cannot see which case of the options this is,
+      // thus the code states the type.
+      const options = {
         ...subscribeToQueryOptions,
         query,
         token,
+        projectId,
+      } as SubscribeToQueryOptions<QueryResult, QueryVariables>;
+
+      const unsubscribe = await subscribeToQuery({
+        ...options,
         onStatusChange: (connectionStatus) => {
           status.value = connectionStatus;
         },
