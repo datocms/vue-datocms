@@ -66,6 +66,7 @@ const query = `
 const { data, error, status } = useQuerySubscription({
   query,
   variables: { first: 4 },
+  // This is a client-only app: a website with a server uses `channelCreationUrl`
   token: 'faeb9172e232a75339242faafb9e56de8c8f13b735f7090964',
 });
 

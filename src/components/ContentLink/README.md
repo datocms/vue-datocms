@@ -89,7 +89,7 @@ Visual Editing requires two steps to set up:
 
 ### Step 1: Configure your DatoCMS client
 
-When fetching content from DatoCMS, enable stega encoding to embed editing metadata:
+When fetching content from DatoCMS on your server, enable stega encoding to embed editing metadata:
 
 ```js
 import { executeQuery } from '@datocms/cda-client';

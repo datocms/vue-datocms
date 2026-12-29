@@ -55,6 +55,7 @@ export default {
 </template>
 
 <script>
+// Calls a route of your server, which sends the query with the API token
 import { request } from './lib/datocms';
 import { StructuredText } from 'vue-datocms';
 
@@ -144,6 +145,7 @@ You can also pass custom renderers for special nodes (inline records, record lin
 </template>
 
 <script>
+// Calls a route of your server, which sends the query with the API token
 import { request } from './lib/datocms';
 import { StructuredText, Image } from 'vue-datocms';
 import { h } from 'vue';

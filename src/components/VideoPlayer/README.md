@@ -84,6 +84,7 @@ export default {
 </template>
 
 <script>
+// Calls a route of your server, which sends the query with the API token
 import { request } from './lib/datocms';
 import { VideoPlayer } from 'vue-datocms';
 

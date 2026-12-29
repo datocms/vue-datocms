@@ -4,13 +4,17 @@ import {
   subscribeToQuery,
   ChannelErrorData,
   ConnectionStatus,
+  DistributiveOmit,
   Options,
+  RequestRefusedError,
+  UnsubscribeFn,
 } from 'datocms-listen';
 
-export type SubscribeToQueryOptions<QueryResult, QueryVariables> = Omit<
-  Options<QueryResult, QueryVariables>,
-  'onStatusChange' | 'onUpdate' | 'onChannelError'
->;
+export type SubscribeToQueryOptions<QueryResult, QueryVariables> =
+  DistributiveOmit<
+    Options<QueryResult, QueryVariables>,
+    'onStatusChange' | 'onUpdate' | 'onChannelError'
+  >;
 
 export type EnabledQueryListenerOptions<QueryResult, QueryVariables> = {
   /** Whether the subscription has to be performed or not */
@@ -58,6 +62,25 @@ export type QueryListenerOptions<QueryResult, QueryVariables> =
   | EnabledQueryListenerOptions<QueryResult, QueryVariables>
   | DisabledQueryListenerOptions<QueryResult, QueryVariables>;
 
+/**
+ * Makes the error that the composable returns when there is no subscription:
+ *
+ * - `SUBSCRIPTION_NOT_STARTED`: `subscribeToQuery` rejects before a channel
+ *   opens, for example when the server refuses the registration request.
+ * - `SUBSCRIPTION_STOPPED`: the server refuses the request of a reconnection.
+ */
+const subscriptionError = (
+  code: 'SUBSCRIPTION_NOT_STARTED' | 'SUBSCRIPTION_STOPPED',
+  error: unknown,
+): ChannelErrorData => ({
+  code,
+  message: error instanceof Error ? error.message : String(error),
+  fatal: true,
+  ...(error && typeof error === 'object' && 'response' in error
+    ? { response: error.response }
+    : {}),
+});
+
 export const useQuerySubscription = <
   QueryResult = any,
   QueryVariables = Record<string, any>,
@@ -66,6 +89,7 @@ export const useQuerySubscription = <
   initialData,
   query,
   token,
+  channelCreationUrl,
   ...other
 }: QueryListenerOptions<QueryResult, QueryVariables>) => {
   const error = ref<ChannelErrorData | null>(null);
@@ -77,27 +101,91 @@ export const useQuerySubscription = <
   const subscribeToQueryOptions = other;
 
   watchEffect(async (onCleanup) => {
-    if (query && token && unref(enabled)) {
-      const unsubscribe = await subscribeToQuery({
+    if (query && (token || channelCreationUrl) && unref(enabled)) {
+      let unsubscribe: UnsubscribeFn | null = null;
+      let active = true;
+      let opened = false;
+
+      // Until a channel opens, there is no `unsubscribe` function, and
+      // `subscribeToQuery` continues to call the callbacks. Thus they check
+      // `active`: a different subscription can own the state.
+      onCleanup(() => {
+        active = false;
+        unsubscribe?.();
+        status.value = 'closed';
+      });
+
+      // The condition above makes sure that the token or the URL has a value.
+      // The compiler cannot see which case of the options this is, thus the
+      // code states the type.
+      const options = {
         ...subscribeToQueryOptions,
         query,
         token,
-        onStatusChange: (connectionStatus) => {
-          status.value = connectionStatus;
-        },
-        onUpdate: ({ response }) => {
-          error.value = null;
-          data.value = response.data as UnwrapRef<
-            NonNullable<QueryResult>
-          > | null;
-        },
-        onChannelError: (errorData) => {
-          data.value = null;
-          error.value = errorData;
-        },
-      });
+        channelCreationUrl,
+      } as SubscribeToQueryOptions<QueryResult, QueryVariables>;
 
-      onCleanup(unsubscribe);
+      try {
+        unsubscribe = await subscribeToQuery<QueryResult, QueryVariables>({
+          ...options,
+          onStatusChange: (connectionStatus) => {
+            if (!active) {
+              return;
+            }
+
+            if (connectionStatus === 'connected') {
+              opened = true;
+            }
+
+            status.value = connectionStatus;
+          },
+          onUpdate: ({ response }) => {
+            if (!active) {
+              return;
+            }
+
+            error.value = null;
+            data.value = response.data as UnwrapRef<
+              NonNullable<QueryResult>
+            > | null;
+          },
+          onChannelError: (errorData) => {
+            if (!active) {
+              return;
+            }
+
+            data.value = null;
+            error.value = errorData;
+          },
+          onError: (event) => {
+            // Before a channel opens, `subscribeToQuery` rejects with this
+            // error. It makes a new attempt after all the other errors.
+            if (active && opened && event.data instanceof RequestRefusedError) {
+              error.value = subscriptionError(
+                'SUBSCRIPTION_STOPPED',
+                event.data,
+              );
+            }
+
+            options.onError?.(event);
+          },
+        });
+
+        // The effect can stop before the channel opens
+        if (!active) {
+          unsubscribe();
+        }
+      } catch (e) {
+        if (!active) {
+          return;
+        }
+
+        // `data` keeps its value: the initial data, or the last content of an
+        // earlier subscription. Only `enabled` can change, thus that content is
+        // for the same query.
+        error.value = subscriptionError('SUBSCRIPTION_NOT_STARTED', e);
+        status.value = 'closed';
+      }
     }
   });
 
