@@ -1,11 +1,15 @@
-import type { ChannelCreationUrlOptions, TokenOptions } from 'datocms-listen';
+import type { DistributiveOmit, Options } from 'datocms-listen';
 import { type EffectScope, type Ref, effectScope, ref } from 'vue';
 import { type QueryListenerOptions, useQuerySubscription } from '../';
 
-type ModeOptions = TokenOptions | ChannelCreationUrlOptions;
+type ModeOptions = DistributiveOmit<
+  Options<unknown, unknown>,
+  'query' | 'variables' | 'onUpdate'
+>;
 
 const query = '{ allBlogPosts(first: 1) { title } }';
 const baseUrl = 'https://listen.example.com';
+const projectId = '12345';
 const channelCreationUrl = '/api/realtime-subscriptions';
 const channelUrl = 'https://graphql-listen.datocms.com/channels/foo';
 
@@ -123,6 +127,30 @@ describe('useQuerySubscription', () => {
     const [url, init] = fetcher.mock.calls[0];
     expect(url).toBe(baseUrl);
     expect(init?.headers).toHaveProperty('Authorization', 'Bearer XXX');
+  });
+
+  it('with only a project ID: sends it, and no Authorization header', async () => {
+    const fetcher = await subscribe({ projectId });
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    const [url, init] = fetcher.mock.calls[0];
+    expect(url).toBe('https://graphql-listen.datocms.com');
+    expect(init?.headers).toStrictEqual({
+      Accept: 'application/json',
+      'X-Site-Id': projectId,
+    });
+  });
+
+  it('with a token and a project ID: sends the two', async () => {
+    const fetcher = await subscribe({ token: 'XXX', projectId });
+
+    const [, init] = fetcher.mock.calls[0];
+    expect(init?.headers).toStrictEqual({
+      Accept: 'application/json',
+      Authorization: 'Bearer XXX',
+      'X-Site-Id': projectId,
+    });
   });
 
   it('with a channel creation URL: sends only the query and the variables to it', async () => {
@@ -449,7 +477,7 @@ describe('useQuerySubscription', () => {
     expect(result.error.value).toBeNull();
   });
 
-  it('with no token and no channel creation URL: sends no request', async () => {
+  it('with no token, no project ID and no channel creation URL: sends no request', async () => {
     // The types refuse these options.
     const withNothing = await subscribe({} as ModeOptions);
     const withBaseUrl = await subscribe({ baseUrl } as ModeOptions);
@@ -471,29 +499,39 @@ describe('useQuerySubscription', () => {
 describe('the types of the options', () => {
   const maybeToken = undefined as string | undefined;
 
-  it('require either a token or a channel creation URL', () => {
+  it('require a token, a project ID or a channel creation URL', () => {
     const accepted: QueryListenerOptions<unknown, unknown>[] = [
       { query, token: 'XXX' },
       { query, token: 'XXX', baseUrl, includeDrafts: true },
+      { query, projectId },
+      { query, projectId, baseUrl, includeDrafts: false },
+      { query, token: 'XXX', projectId, includeDrafts: true },
+      { query, token: maybeToken, projectId },
       { query, channelCreationUrl },
       { enabled: false },
       { enabled: false, query },
     ];
 
     const refused: QueryListenerOptions<unknown, unknown>[] = [
-      // @ts-expect-error no token and no channel creation URL
+      // @ts-expect-error no token, no project ID and no channel creation URL
       { query },
       // @ts-expect-error the token is possibly undefined
       { query, token: maybeToken },
-      // @ts-expect-error a base URL needs a token
+      // @ts-expect-error a base URL needs a token or a project ID
       { query, baseUrl },
       // @ts-expect-error the token and the channel creation URL exclude each other
       { query, token: 'XXX', channelCreationUrl },
+      // @ts-expect-error the project ID and the channel creation URL exclude each other
+      { query, projectId, channelCreationUrl },
+      // @ts-expect-error draft records need a token
+      { query, projectId, includeDrafts: true },
+      // @ts-expect-error Content Link needs a token
+      { query, projectId, contentLink: 'v1' },
       // @ts-expect-error the route sets the options of the request
       { query, channelCreationUrl, includeDrafts: true },
     ];
 
-    expect(accepted).toHaveLength(5);
-    expect(refused).toHaveLength(5);
+    expect(accepted).toHaveLength(9);
+    expect(refused).toHaveLength(8);
   });
 });

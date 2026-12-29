@@ -89,6 +89,7 @@ export const useQuerySubscription = <
   initialData,
   query,
   token,
+  projectId,
   channelCreationUrl,
   ...other
 }: QueryListenerOptions<QueryResult, QueryVariables>) => {
@@ -101,7 +102,7 @@ export const useQuerySubscription = <
   const subscribeToQueryOptions = other;
 
   watchEffect(async (onCleanup) => {
-    if (query && (token || channelCreationUrl) && unref(enabled)) {
+    if (query && (token || projectId || channelCreationUrl) && unref(enabled)) {
       let unsubscribe: UnsubscribeFn | null = null;
       let active = true;
       let opened = false;
@@ -115,13 +116,14 @@ export const useQuerySubscription = <
         status.value = 'closed';
       });
 
-      // The condition above makes sure that the token or the URL has a value.
-      // The compiler cannot see which case of the options this is, thus the
-      // code states the type.
+      // The condition above makes sure that the token, the project ID or the
+      // URL has a value. The compiler cannot see which case of the options this
+      // is, thus the code states the type.
       const options = {
         ...subscribeToQueryOptions,
         query,
         token,
+        projectId,
         channelCreationUrl,
       } as SubscribeToQueryOptions<QueryResult, QueryVariables>;
 
