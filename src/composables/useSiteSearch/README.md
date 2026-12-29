@@ -33,6 +33,7 @@ Import `useSiteSearch` from `vue-datocms` and use it inside your components like
 import { useSiteSearch } from 'vue-datocms';
 import { buildClient } from '@datocms/cma-client-browser';
 
+// The browser can read this token: use one that can only perform Site Search calls
 const client = buildClient({ apiToken: 'YOUR_API_TOKEN' });
 
 const { state, error, data } = useSiteSearch({

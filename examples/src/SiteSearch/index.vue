@@ -3,6 +3,7 @@ import { useSiteSearch } from 'vue-datocms';
 
 import { buildClient } from '@datocms/cma-client-browser';
 
+// This is a demo: on a website, use a token that can only perform Site Search calls
 const client = buildClient({
   apiToken: 'faeb9172e232a75339242faafb9e56de8c8f13b735f7090964',
 });
